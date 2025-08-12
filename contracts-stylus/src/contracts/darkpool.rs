@@ -90,9 +90,9 @@ pub struct DarkpoolContract {
     pub(crate) public_blinder_set: StorageMap<U256, StorageBool>,
 
     /// The protocol fee, representing a percentage of the trade volume
-    /// as a fixed-point number shifted by 32 bits.
+    /// as a fixed-point number shifted by 63 bits.
     ///
-    /// I.e., the fee is `protocol_fee / 2^32`
+    /// I.e., the fee is `protocol_fee / 2^63`
     pub(crate) protocol_fee: StorageU256,
 
     /// The BabyJubJub EC-ElGamal public encryption key for the protocol
