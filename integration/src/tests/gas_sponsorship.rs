@@ -10,9 +10,9 @@ use crate::{
     constants::REFUND_AMOUNT,
     utils::{
         amount_received_in_match, assert_native_eth_gas_refund, burn_gas_sponsor_token_balance,
-        extract_first_event, setup_sponsored_malleable_match_test, setup_sponsored_match_test,
-        sponsor_malleable_match_with_test_data, sponsor_match_with_test_data,
-        SponsoredMatchTestOptions,
+        create_sponsorship_signature, extract_first_event, setup_sponsored_malleable_match_test,
+        setup_sponsored_match_test, sponsor_malleable_match_with_test_data,
+        sponsor_match_with_test_data, SponsoredMatchTestOptions,
     },
     TestContext,
 };
@@ -673,3 +673,75 @@ pub async fn test_sponsored_malleable_match__in_kind(ctx: TestContext) -> Result
     assert_eq_result!(post_refund_balance, REFUND_AMOUNT)
 }
 integration_test_async!(test_sponsored_malleable_match__in_kind);
+
+/// Test a sponsored match where the refund amount is explicitly set to zero.
+///
+/// Asserts that the match succeeds but no refund is applied.
+#[allow(non_snake_case)]
+pub async fn test_sponsored_match__zero_refund_amount(ctx: TestContext) -> Result<()> {
+    let gas_sponsor_contract = ctx.gas_sponsor_contract();
+    let options: SponsoredMatchTestOptions = Default::default();
+    let mut data = setup_sponsored_match_test(options, &ctx).await?;
+
+    // Override the refund amount to zero and recompute the signature
+    data.refund_amount = U256::ZERO;
+    let (_, signature) = create_sponsorship_signature(
+        data.nonce,
+        data.refund_address,
+        data.refund_amount,
+        ctx.signing_key(),
+    );
+    data.signature = signature;
+
+    let initial_eth_balance = ctx.get_eth_balance().await?;
+
+    let receipt = sponsor_match_with_test_data(&gas_sponsor_contract, data).await?;
+
+    let gas_cost = receipt.gas_used as u128 * receipt.effective_gas_price;
+    let final_eth_balance = ctx.get_eth_balance().await?;
+    assert_eq_result!(initial_eth_balance - final_eth_balance, U256::from(gas_cost))
+}
+integration_test_async!(test_sponsored_match__zero_refund_amount);
+
+/// Test an in-kind sponsored match where the refund amount is zero.
+///
+/// Asserts that no in-kind refund is applied and only the buy-side amount is
+/// received.
+#[allow(non_snake_case)]
+pub async fn test_sponsored_match__in_kind__zero_refund_amount(ctx: TestContext) -> Result<()> {
+    let gas_sponsor_contract = ctx.gas_sponsor_contract();
+    let options = SponsoredMatchTestOptions { in_kind_refund: true, ..Default::default() };
+    let mut data = setup_sponsored_match_test(options, &ctx).await?;
+
+    // Determine the buy token and the amount received from the match itself
+    let (buy_token_addr, _) = data
+        .process_atomic_match_settle_data
+        .valid_match_settle_atomic_statement
+        .match_result
+        .external_party_buy_mint_amount();
+
+    let received_in_match = amount_received_in_match(
+        &data.process_atomic_match_settle_data.valid_match_settle_atomic_statement,
+    );
+
+    // Override the refund amount to zero and recompute the signature
+    data.refund_amount = U256::ZERO;
+    let (_, signature) = create_sponsorship_signature(
+        data.nonce,
+        data.refund_address,
+        data.refund_amount,
+        ctx.signing_key(),
+    );
+    data.signature = signature;
+
+    // Record initial balance
+    let initial_balance = ctx.get_erc20_balance(buy_token_addr).await?;
+
+    // Execute the sponsored match
+    sponsor_match_with_test_data(&gas_sponsor_contract, data).await?;
+
+    // Verify that only the match output was received (no refund added)
+    let final_balance = ctx.get_erc20_balance(buy_token_addr).await?;
+    assert_eq_result!(final_balance - initial_balance, received_in_match)
+}
+integration_test_async!(test_sponsored_match__in_kind__zero_refund_amount);

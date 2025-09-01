@@ -86,19 +86,22 @@ pub struct SponsoredMalleableMatchSettleAtomicData {
 // -----------
 
 /// Create a sponsorship signature for gas refunds
-fn create_sponsorship_signature(
+pub fn create_sponsorship_signature(
     nonce: U256,
     refund_address: Address,
     refund_amount: U256,
     signing_key: &SigningKey,
 ) -> (U256, Bytes) {
     let nonce_bytes = nonce.to_be_bytes_vec();
-    let refund_amount_bytes = refund_amount.to_be_bytes_vec();
 
     let mut message = Vec::new();
     message.extend_from_slice(&nonce_bytes);
     message.extend_from_slice(refund_address.as_ref());
-    message.extend_from_slice(&refund_amount_bytes);
+    // Per contract rules, omit refund_amount from the signing payload when zero
+    if !refund_amount.is_zero() {
+        let refund_amount_bytes = refund_amount.to_be_bytes_vec();
+        message.extend_from_slice(&refund_amount_bytes);
+    }
 
     let signature = Bytes::from(hash_and_sign_message(signing_key, &message).as_bytes());
     (nonce, signature)

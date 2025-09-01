@@ -25,7 +25,7 @@ use crate::{
         backends::{PrecompileEcRecoverBackend, StylusHasher},
         helpers::{check_address_not_zero, deserialize_from_calldata, is_native_eth_address},
         solidity::{
-            GasSponsorPausedFallback, IDarkpool, IErc20, InsufficientSponsorBalance, NonceUsed,
+            GasSponsorshipSkipped, IDarkpool, IErc20, InsufficientSponsorBalance, NonceUsed,
             OwnershipTransferred, Paused, SponsoredExternalMatch, SponsoredExternalMatchOutput,
             Unpaused,
         },
@@ -217,9 +217,10 @@ impl GasSponsorContract {
             match_linking_proofs,
         )?;
 
-        // If gas sponsorship is paused, return early, no refunding will be done
-        if self.is_paused()? {
-            log(self.vm(), GasSponsorPausedFallback { nonce });
+        // If gas sponsorship is paused or the refund amount is zero, return early. No
+        // refunding will be done
+        if self.is_paused()? || refund_amount.is_zero() {
+            log(self.vm(), GasSponsorshipSkipped { nonce });
             log(
                 self.vm(),
                 SponsoredExternalMatchOutput { received_amount: received_in_match, nonce },
@@ -281,9 +282,10 @@ impl GasSponsorContract {
             match_linking_proofs,
         )?;
 
-        // If gas sponsorship is paused, return early, no refunding will be done
-        if self.is_paused()? {
-            log(self.vm(), GasSponsorPausedFallback { nonce });
+        // If gas sponsorship is paused or the refund amount is zero, return early. No
+        // refunding will be done
+        if self.is_paused()? || refund_amount.is_zero() {
+            log(self.vm(), GasSponsorshipSkipped { nonce });
             log(
                 self.vm(),
                 SponsoredExternalMatchOutput { received_amount: received_in_match, nonce },
